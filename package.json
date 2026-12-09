@@ -3,12 +3,35 @@
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
-  "devDependencies": {},
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test",
+    "test:unit": "node --test test/unit/",
+    "test:integration": "node --test test/integration/",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier . --write",
+    "format:check": "prettier . --check"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "commander": "^15.1.0",
+    "moment": "^2.31.0",
+    "moment-timezone": "^0.6.6",
+    "node-cron": "^4.6.0",
+    "pino": "^10.4.0"
+  },
+  "allowScripts": {
+    "better-sqlite3@13.2.0": true
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.2.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2"
+  }
 }
