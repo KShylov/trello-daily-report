@@ -1,0 +1,14 @@
+{
+  "name": "Trello Daily Report - Node.js 26",
+  "build": {
+    "dockerfile": "../Dockerfile.dev",
+    "context": ".."
+  },
+  "workspaceFolder": "/workspace",
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind",
+  "mounts": [
+  "source=trello-daily-report-node-modules,target=/workspace/node_modules,type=volume"
+  ],
+  "remoteUser": "node",
+  "updateRemoteUserUID": true
+}
