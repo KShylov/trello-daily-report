@@ -10,6 +10,7 @@ const validEnvironment = {
   TRELLO_API_KEY: 'test-trello-key',
   TRELLO_API_TOKEN: 'test-trello-token',
   TRELLO_BOARD_ID: 'test-board-id',
+  TRELLO_LIST_ID: 'test-list-id',
   TELEGRAM_BOT_TOKEN: 'test-telegram-token',
   TELEGRAM_CHAT_ID: 'test-chat-id',
   REPORT_TIMEZONE: 'Europe/Kyiv',
@@ -25,6 +26,7 @@ test('validateConfig maps required variables into grouped config', () => {
       apiKey: 'test-trello-key',
       apiToken: 'test-trello-token',
       boardId: 'test-board-id',
+      listId: 'test-list-id',
     },
     telegram: {
       botToken: 'test-telegram-token',
@@ -45,6 +47,7 @@ test('validateConfig reports all missing required variables', () => {
     () => validateConfig({}),
     (error) => {
       assert.match(error.message, /TRELLO_API_KEY/);
+      assert.match(error.message, /TRELLO_LIST_ID/);
       assert.match(error.message, /TELEGRAM_BOT_TOKEN/);
       assert.match(error.message, /DATABASE_PATH/);
       return true;

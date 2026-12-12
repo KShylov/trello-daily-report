@@ -32,6 +32,7 @@ export function validateConfig(environment = process.env) {
   const trelloApiKey = readRequiredString(environment, 'TRELLO_API_KEY', issues);
   const trelloApiToken = readRequiredString(environment, 'TRELLO_API_TOKEN', issues);
   const trelloBoardId = readRequiredString(environment, 'TRELLO_BOARD_ID', issues);
+  const trelloListId = readRequiredString(environment, 'TRELLO_LIST_ID', issues);
   const telegramBotToken = readRequiredString(environment, 'TELEGRAM_BOT_TOKEN', issues);
   const telegramChatId = readRequiredString(environment, 'TELEGRAM_CHAT_ID', issues);
   const reportTimezone = readRequiredString(environment, 'REPORT_TIMEZONE', issues);
@@ -55,6 +56,7 @@ export function validateConfig(environment = process.env) {
       apiKey: trelloApiKey,
       apiToken: trelloApiToken,
       boardId: trelloBoardId,
+      listId: trelloListId,
     },
     telegram: {
       botToken: telegramBotToken,

@@ -8,6 +8,7 @@
     "test:unit": "node --test test/unit/",
     "test:integration": "node --test test/integration/",
     "test:telegram": "node scripts/test-telegram-report.js",
+    "trello:check": "node scripts/check-trello.js",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier . --write",
