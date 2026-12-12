@@ -64,8 +64,9 @@ Cyrillic-prefix formats, without case sensitivity:
 Matching must be strict: do not accept partial matches embedded in longer
 identifiers. Deduplicate matches by their normalized value while retaining the
 first occurrence's original spelling only temporarily in memory for processing.
-Discard the original spelling when processing finishes; never persist or transmit
-it through logs, files, SQLite, or Telegram.
+Discard it when processing finishes. Never persist the original spelling in
+SQLite, files, logs, or error messages. Its Telegram representation is governed
+by the explicitly selected sending mode below.
 
 ## Order number transformation
 
@@ -78,26 +79,39 @@ Examples:
 - `ЗП4856` becomes `ЗП6584`.
 - `НФ00004566` becomes `НФ66540000`.
 
-Control this behavior with the `REPORT_INVERT_ORDER_NUMBERS` environment
-variable. It is a boolean setting: `true` enables digit reversal, and `false`
-disables it. The default is `false`.
+The `REPORT_INVERT_ORDER_NUMBERS` environment variable controls digit reversal.
+It is a boolean setting: `true` enables reversal, and `false` disables it. The
+default is `false`.
 
-This setting controls transformation only. It does not authorize sending order
-numbers to Telegram. Under the current privacy restriction, real order numbers
-from Trello must not be sent to Telegram, regardless of this setting's value.
+## Sending mode
+
+The sending mode must be explicitly selected as development/testing or
+production. Do not infer it from the inversion setting, and do not silently
+fall back to another mode.
+
+- In development/testing mode, send only inverted order numbers to Telegram.
+- In production mode, send only original order numbers to Telegram.
+- Keep `REPORT_INVERT_ORDER_NUMBERS` consistent with the selected mode:
+  `true` in development/testing and `false` in production. Refuse to send if
+  the setting and mode conflict; never send the other representation as a
+  fallback.
+
+Inverted numbers are not anonymized. Both original and inverted numbers are
+sensitive data, even when sent only in the mode specified above.
 
 ## Privacy requirements
 
 - Card names and descriptions may be processed temporarily in memory for date
-  selection and order-number extraction only.
-- Do not write card contents or real order numbers to SQLite, files, logs, or
-  error messages.
-- Do not send card names, descriptions, or real order numbers to Telegram.
-- Treat transformed order numbers as sensitive derived data; transformation
-  does not make them safe to persist, log, or transmit.
-- Keep report formatting and delivery limited to data explicitly approved as
-  safe for external transmission. Until that is defined and implemented, do not
-  connect real Trello order numbers to the Telegram formatter.
+  selection and order-number extraction. Process card data temporarily in
+  memory only.
+- Do not write card contents or original or inverted order numbers to SQLite,
+  files, logs, or error messages.
+- Never send card names or descriptions to Telegram.
+- Order numbers are sensitive. Telegram transmission is allowed only according
+  to the explicit sending mode above; inversion does not anonymize them.
+- Do not claim that avoiding persistent storage means that personal data is not
+  processed.
+- Permit Telegram bot commands only from the configured `Telegram Chat ID`.
 
 ## Report contents
 
@@ -106,9 +120,33 @@ The report is logically divided into two sections:
 - Extracted order numbers.
 - Warnings for cards where no order number was found.
 
-Do not include card names or descriptions in warnings or send them to Telegram.
-Until a safe anonymization method is agreed, warnings must contain only generic
-text with no information identifying or describing a specific card.
+Warnings must not include card names or descriptions. Until a safe
+anonymization method is agreed, they must contain only generic text with no
+information about a specific card.
 
-The Telegram formatter must not receive real or inverted order numbers. It may
-receive only report metadata explicitly approved for external transmission.
+The Telegram formatter may receive order numbers only in the representation
+permitted by the explicitly selected sending mode. It must not receive card
+names or descriptions. Other formatter inputs must be report metadata explicitly
+approved for external transmission.
+
+## Manual report requests
+
+Support requesting a report through the Telegram bot for a specific date:
+
+- `/report` requests the report for the current calendar date in
+  `Europe/Kyiv`.
+- `/report YYYY-MM-DD` requests the report for the supplied date.
+- When no date is supplied, use the current `Europe/Kyiv` date.
+- Reject invalid dates with a clear error message.
+- Manual requests and scheduled daily runs must use the same report-generation
+  business logic.
+- A manual request must not start or modify the scheduler.
+
+## Future bot capabilities
+
+Potential future directions, not detailed implementation requirements:
+
+- Column-loading calculator.
+- Column sizing calculator.
+- Softening and filtration valve settings calculator.
+- Reference information.
