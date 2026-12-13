@@ -144,6 +144,13 @@ Use server-side Trello filtering where possible, followed by final filtering and
 - If the report exceeds the Telegram message length limit, fail explicitly and notify about the error.
 - Never silently truncate report content.
 
+Telegram report commands are received through Telegram Long Polling:
+
+- `/report` requests a report for the current date.
+- `/report YYYY-MM-DD` requests a report for the specified date.
+- Accept commands only from the configured `TELEGRAM_CHAT_ID`.
+- Manual Telegram requests use the same report-generation and delivery logic as scheduled runs. They do not start, stop, or modify the scheduler, and do not bypass application-mode validation or privacy requirements.
+
 ## 9. Privacy and Data Handling
 
 - Do not store card names, card descriptions, order numbers, or customer personal data in SQLite, files, or logs.
@@ -174,17 +181,16 @@ Use SQLite with better-sqlite3.
 - Use Europe/Kyiv timezone.
 - Support graceful shutdown.
 - Prevent parallel report execution.
-- Implement recovery for missed reports after shutdown.
-- Use bounded retries with backoff.
-- Notify Telegram after final failure.
 
 The CLI must support manual execution:
 
 npm run report -- --date=YYYY-MM-DD
 
-CLI and scheduled execution must use the same business logic.
+CLI and scheduled execution must use the same business logic without duplicating it.
 
 Manual CLI execution must not start the scheduler.
+
+Automatic recovery of missed scheduled runs, retry/backoff behavior, and Telegram notifications after a final report failure remain open questions until separately agreed.
 
 ## 12. Logging and Error Handling
 
