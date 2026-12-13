@@ -4,6 +4,29 @@ This document records the agreed business rules for the daily Trello report. It
 describes intended application behavior; it does not imply that every stage is
 already implemented.
 
+## Normative status
+
+This document is the normative source of the project's agreed business rules.
+Its rules take priority over conflicting general engineering instructions.
+`docs/architecture.md` describes the target architecture and cannot independently
+change agreed business behavior. Security and confidentiality requirements are
+mandatory regardless of the other documents.
+
+If a contradiction or ambiguity is found, do not invent a resolution.
+Report the problem and request alignment before implementation.
+
+## Privacy summary
+
+Implementation of this business logic must also comply with the following
+privacy restrictions:
+
+- Trello card content is used only temporarily in memory.
+- Card names, descriptions, order numbers, and customer personal data must not
+  be stored in SQLite, files, or logs.
+- Card names and descriptions must not be sent to Telegram.
+- Trello links must not be sent without separate approval.
+- Inverting an order number does not anonymize it.
+
 ## Purpose
 
 Each day, prepare a report for open Trello cards that are not marked complete
