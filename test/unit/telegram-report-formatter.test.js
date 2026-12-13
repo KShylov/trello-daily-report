@@ -7,222 +7,153 @@ const reportDate = '2026-12-10';
 function createReport(overrides = {}) {
   return {
     reportDate,
-    cardsWithOrders: [
-      {
-        orderNumbers: ['12345'],
-        taskDescription: 'Prepare daily report',
-        cardUrl: 'https://trello.com/c/order-card',
-      },
-    ],
-    cardsWithoutOrders: [
-      {
-        taskDescription: 'Update documentation',
-        cardUrl: 'https://trello.com/c/no-order-card',
-      },
-    ],
+    orderNumbers: ['ЗП6584', 'НФ66540000'],
+    hasCardsWithoutOrderNumbers: true,
     ...overrides,
   };
 }
 
-test('formats a report with a dated heading', () => {
+test('formats report date and multiple permitted order numbers', () => {
   const formattedReport = formatTelegramReport(createReport());
 
-  assert.match(formattedReport, /^<b>Ежедневный отчёт за 2026-12-10<\/b>/);
+  assert.equal(
+    formattedReport,
+    [
+      '<b>Ежедневный отчёт за 2026-12-10</b>',
+      '<b>Номера заказов</b>\n• Заказ № ЗП6584\n• Заказ № НФ66540000',
+      '<b>Предупреждения</b>\nЕсть карточки без найденных номеров заказов.',
+    ].join('\n\n'),
+  );
 });
 
-test('includes sections for cards with and without order numbers', () => {
-  const formattedReport = formatTelegramReport(createReport());
-
-  assert.match(formattedReport, /<b>С номерами заказов<\/b>/);
-  assert.match(formattedReport, /<b>Без номера заказа<\/b>/);
-  assert.match(formattedReport, /Prepare daily report/);
-  assert.match(formattedReport, /Update documentation/);
-});
-
-test('formats multiple order numbers for a card', () => {
+test('formats a report with no order numbers', () => {
   const formattedReport = formatTelegramReport(
     createReport({
-      cardsWithOrders: [
-        {
-          orderNumbers: ['12345', '67890', 'ABC-123'],
-          taskDescription: 'Process orders',
-          cardUrl: 'https://trello.com/c/order-card',
-        },
-      ],
+      orderNumbers: [],
+      hasCardsWithoutOrderNumbers: false,
     }),
   );
 
-  assert.match(formattedReport, /Заказ № 12345, 67890, ABC-123/);
+  assert.match(formattedReport, /<b>Номера заказов<\/b>\nНет номеров заказов\./);
+  assert.match(formattedReport, /<b>Предупреждения<\/b>\nНет предупреждений\./);
 });
 
-test('escapes HTML characters in every dynamic text value', () => {
+test('includes only a generic warning when cards without order numbers exist', () => {
   const formattedReport = formatTelegramReport(
     createReport({
-      reportDate: '2026-12-10',
-      cardsWithOrders: [
-        {
-          orderNumbers: ['<123 & "A">', "O'Reilly"],
-          taskDescription: `Fix <tag> & "quotes" and 'apostrophes'`,
-          cardUrl: 'https://trello.com/c/card?name=a&value="b"',
-        },
-      ],
-      cardsWithoutOrders: [],
+      orderNumbers: [],
+      hasCardsWithoutOrderNumbers: true,
     }),
   );
 
-  assert.match(formattedReport, /&lt;123 &amp; &quot;A&quot;&gt;/);
+  assert.match(
+    formattedReport,
+    /<b>Предупреждения<\/b>\nЕсть карточки без найденных номеров заказов\./,
+  );
+});
+
+test('omits the missing-order warning when none is required', () => {
+  const formattedReport = formatTelegramReport(
+    createReport({
+      hasCardsWithoutOrderNumbers: false,
+    }),
+  );
+
+  assert.match(formattedReport, /<b>Предупреждения<\/b>\nНет предупреждений\./);
+  assert.doesNotMatch(formattedReport, /Есть карточки без найденных номеров заказов/);
+});
+
+test('escapes HTML special characters in order numbers', () => {
+  const formattedReport = formatTelegramReport(
+    createReport({
+      orderNumbers: ['<&"ЗП">', "O'Reilly"],
+      hasCardsWithoutOrderNumbers: false,
+    }),
+  );
+
+  assert.match(formattedReport, /&lt;&amp;&quot;ЗП&quot;&gt;/);
   assert.match(formattedReport, /O&#39;Reilly/);
-  assert.match(
-    formattedReport,
-    /Fix &lt;tag&gt; &amp; &quot;quotes&quot; and &#39;apostrophes&#39;/,
-  );
-  assert.match(
-    formattedReport,
-    /href="https:\/\/trello\.com\/c\/card\?name=a&amp;value=&quot;b&quot;"/,
-  );
-  assert.doesNotMatch(formattedReport, /<tag>/);
+  assert.doesNotMatch(formattedReport, /<ЗП>/);
 });
 
-test('accepts absolute HTTPS card URLs and escapes URL query parameters', () => {
-  const formattedReport = formatTelegramReport(
-    createReport({
-      cardsWithoutOrders: [
-        {
-          taskDescription: 'Review card',
-          cardUrl: 'https://trello.com/c/card?source=report&view=daily',
-        },
-      ],
-    }),
-  );
-
-  assert.match(
-    formattedReport,
-    /href="https:\/\/trello\.com\/c\/card\?source=report&amp;view=daily"/,
-  );
-});
-
-test('rejects non-HTTPS, relative, malformed, and missing card URLs', () => {
-  for (const cardUrl of [
-    'http://trello.com/c/card',
-    'javascript:alert(1)',
-    '/c/card',
-    'not a URL',
-    '',
-  ]) {
+test('rejects malformed or non-existent report dates', () => {
+  for (const invalidDate of ['10-12-2026', '2026-2-10', '2026-02-30', 'not-a-date', '']) {
     assert.throws(
-      () =>
-        formatTelegramReport(
-          createReport({
-            cardsWithOrders: [],
-            cardsWithoutOrders: [{ taskDescription: 'Task', cardUrl }],
-          }),
-        ),
-      /cardsWithoutOrders\[0\]\.cardUrl must be an absolute HTTPS URL/,
+      () => formatTelegramReport(createReport({ reportDate: invalidDate })),
+      /reportDate must be a valid date in YYYY-MM-DD format/,
     );
   }
 });
 
-test('rejects HTTPS card URLs containing a username or password', () => {
-  for (const cardUrl of ['https://user@trello.com/c/card', 'https://:password@trello.com/c/card']) {
-    assert.throws(
-      () =>
-        formatTelegramReport(
-          createReport({
-            cardsWithOrders: [],
-            cardsWithoutOrders: [{ taskDescription: 'Task', cardUrl }],
-          }),
-        ),
-      /absolute HTTPS URL without username or password/,
-    );
-  }
-});
-
-test('formats an empty report with a clear message in both sections', () => {
-  const formattedReport = formatTelegramReport(
-    createReport({
-      cardsWithOrders: [],
-      cardsWithoutOrders: [],
-    }),
-  );
-
-  assert.match(formattedReport, /Ежедневный отчёт за 2026-12-10/);
-  assert.match(formattedReport, /С номерами заказов<\/b>\nНет карточек\./);
-  assert.match(formattedReport, /Без номера заказа<\/b>\nНет карточек\./);
-});
-
-test('shows an empty message for a section without dropping the other section', () => {
-  const formattedReport = formatTelegramReport(
-    createReport({
-      cardsWithoutOrders: [],
-    }),
-  );
-
-  assert.match(formattedReport, /Заказ № 12345/);
-  assert.match(formattedReport, /Без номера заказа<\/b>\nНет карточек\./);
-});
-
-test('preserves the full report without truncating or splitting long content', () => {
-  const taskDescription = 'Long task '.repeat(500);
-  const formattedReport = formatTelegramReport(
-    createReport({
-      cardsWithOrders: [
-        {
-          orderNumbers: ['12345'],
-          taskDescription,
-          cardUrl: 'https://trello.com/c/long-task',
-        },
-      ],
-      cardsWithoutOrders: [],
-    }),
-  );
-
-  assert.ok(formattedReport.length > 4096);
-  assert.ok(
-    formattedReport.includes(
-      `${taskDescription} (<a href="https://trello.com/c/long-task">Trello</a>)`,
-    ),
-  );
-  assert.ok(formattedReport.endsWith('Нет карточек.'));
-});
-
-test('rejects invalid report models and card fields', () => {
-  const invalidReports = [
+test('rejects null, arrays, and objects with an invalid structure', () => {
+  for (const invalidReport of [
     null,
     [],
-    createReport({ reportDate: '2026-02-30' }),
-    createReport({ reportDate: '10-12-2026' }),
-    createReport({ cardsWithOrders: null }),
-    createReport({ cardsWithoutOrders: {} }),
-    createReport({
-      cardsWithOrders: [
-        {
-          orderNumbers: [],
-          taskDescription: 'Task',
-          cardUrl: 'https://trello.com/c/card',
-        },
-      ],
-    }),
-    createReport({
-      cardsWithOrders: [
-        {
-          orderNumbers: ['123'],
-          taskDescription: '',
-          cardUrl: 'https://trello.com/c/card',
-        },
-      ],
-    }),
-    createReport({
-      cardsWithoutOrders: [
-        {
-          taskDescription: 'Task',
-          cardUrl: 'https://trello.com/c/card',
-        },
-        null,
-      ],
-    }),
+    {},
+    { reportDate, orderNumbers: [] },
+    { reportDate, hasCardsWithoutOrderNumbers: false },
+  ]) {
+    assert.throws(() => formatTelegramReport(invalidReport));
+  }
+});
+
+test('rejects missing and incorrectly typed report fields', () => {
+  const invalidReports = [
+    createReport({ reportDate: 20261210 }),
+    createReport({ orderNumbers: 'ЗП6584' }),
+    createReport({ hasCardsWithoutOrderNumbers: 'true' }),
+    createReport({ hasCardsWithoutOrderNumbers: null }),
   ];
 
   for (const report of invalidReports) {
     assert.throws(() => formatTelegramReport(report));
   }
+});
+
+test('rejects empty strings and invalid order number entries', () => {
+  for (const invalidOrderNumbers of [[''], ['   '], [123], [null], [undefined]]) {
+    assert.throws(
+      () => formatTelegramReport(createReport({ orderNumbers: invalidOrderNumbers })),
+      /orderNumbers\[0\] must be a non-empty string/,
+    );
+  }
+});
+
+test('rejects task descriptions, card URLs, and any other unsupported fields', () => {
+  const disallowedFields = [
+    { taskDescription: 'Private task details' },
+    { cardUrl: 'https://trello.com/c/private-card' },
+    { cardName: 'Private card name' },
+    { desc: 'Private card description' },
+    { customerData: 'Private customer data' },
+    { trelloUrl: 'https://trello.com/c/private-card' },
+  ];
+
+  for (const fields of disallowedFields) {
+    assert.throws(
+      () => formatTelegramReport(createReport(fields)),
+      /Report contains unsupported or missing fields/,
+    );
+  }
+});
+
+test('rejects a Trello card object instead of an order number string', () => {
+  assert.throws(
+    () =>
+      formatTelegramReport(
+        createReport({
+          orderNumbers: [{ id: 'card-id', name: 'Private card name', desc: 'Private description' }],
+        }),
+      ),
+    /orderNumbers\[0\] must be a non-empty string/,
+  );
+});
+
+test('formatted output contains no card content, URLs, or unrelated input data', () => {
+  const formattedReport = formatTelegramReport(createReport());
+
+  assert.doesNotMatch(
+    formattedReport,
+    /taskDescription|cardUrl|cardName|Private task details|Private customer data|trello\.com/,
+  );
 });
