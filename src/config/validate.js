@@ -1,6 +1,3 @@
-import cron from 'node-cron';
-import moment from 'moment-timezone';
-
 const EXAMPLE_PLACEHOLDERS = {
   TRELLO_API_KEY: 'replace_with_trello_api_key',
   TRELLO_API_TOKEN: 'replace_with_trello_api_token',
@@ -59,8 +56,6 @@ export function validateConfig(environment = process.env) {
   const trelloListId = readRequiredString(environment, 'TRELLO_LIST_ID', issues);
   const telegramBotToken = readRequiredString(environment, 'TELEGRAM_BOT_TOKEN', issues);
   const telegramChatId = readRequiredString(environment, 'TELEGRAM_CHAT_ID', issues);
-  const reportTimezone = readRequiredString(environment, 'REPORT_TIMEZONE', issues);
-  const reportCron = readRequiredString(environment, 'REPORT_CRON', issues);
   const databasePath = readRequiredString(environment, 'DATABASE_PATH', issues);
 
   if (appEnv && !APP_ENVIRONMENTS.includes(appEnv)) {
@@ -73,14 +68,6 @@ export function validateConfig(environment = process.env) {
     invertOrderNumbers !== (appEnv !== 'production')
   ) {
     issues.push('APP_ENV and REPORT_INVERT_ORDER_NUMBERS must be consistent');
-  }
-
-  if (reportTimezone && !moment.tz.zone(reportTimezone)) {
-    issues.push('REPORT_TIMEZONE must be a valid IANA time zone');
-  }
-
-  if (reportCron && !cron.validate(reportCron)) {
-    issues.push('REPORT_CRON must be a valid cron expression');
   }
 
   if (issues.length > 0) {
@@ -101,10 +88,6 @@ export function validateConfig(environment = process.env) {
     telegram: {
       botToken: telegramBotToken,
       chatId: telegramChatId,
-    },
-    scheduler: {
-      timezone: reportTimezone,
-      cron: reportCron,
     },
     database: {
       path: databasePath,

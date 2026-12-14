@@ -13,18 +13,20 @@ Do not invent rules to resolve a contradiction between these documents. Report t
 
 ## 2. Project Overview
 
-This project is a Trello Daily Report Worker.
+This project is a Telegram bot for user-requested Trello reports. The
+long-running process receives Telegram updates through Long Polling. The
+existing CLI remains an auxiliary manual way to run a report.
 
 Its purpose is to:
 
-- Retrieve Trello cards from a configured board.
-- Select cards relevant to a requested reporting date.
+- Retrieve Trello cards from a configured list.
+- Select cards relevant to a date requested by the user.
 - Extract order numbers.
-- Generate a compact daily report.
-- Send the report to a configured Telegram chat.
-- Support scheduled and manual report execution.
+- Generate and send a compact report through the configured Telegram chat.
+- Let the user choose a report date through the bot's menu and inline calendar.
 
-Do not change the agreed project architecture without explicit approval.
+Automatic scheduling and reports without a user request are out of scope. Do not
+change the agreed project architecture without explicit approval.
 
 ## 3. Technology Stack
 
@@ -35,11 +37,11 @@ Do not change the agreed project architecture without explicit approval.
 - better-sqlite3
 - SQL migrations (no ORM)
 - Native Node.js fetch
-- node-cron
 - moment
 - moment-timezone
 - Pino logging
 - Commander for CLI
+- Telegram Bot API Long Polling and Inline Keyboard
 - Docker and Docker Compose
 - ESLint and Prettier
 - Playwright Test in a separate test repository
@@ -48,7 +50,9 @@ Do not change the agreed project architecture without explicit approval.
 
 Use a modular monolith architecture.
 
-The application is a long-running Worker.
+The application is a long-running Telegram bot process. It waits for user
+commands and callback queries through Long Polling and generates reports only
+when requested.
 
 There is:
 
@@ -56,6 +60,7 @@ There is:
 - No REST API.
 - No frontend.
 - No ORM.
+- No automatic Scheduler or scheduled report execution in the current scope.
 
 Use manual dependency injection.
 
@@ -66,7 +71,7 @@ Separate responsibilities into modules:
 - services
 - repositories
 - database
-- scheduler
+- Telegram bot and command/callback handlers
 - cli
 - utils
 
@@ -105,7 +110,8 @@ Business logic must not depend directly on HTTP implementation details.
 - Read `.env` only when it is directly necessary for a specific agreed task.
 - Never output or copy secret values into answers, logs, documentation, or test materials.
 - Store secrets only in environment variables.
-- Permit Telegram bot commands only from the configured `TELEGRAM_CHAT_ID`.
+- Permit Telegram bot commands and callback queries only from the configured
+  `TELEGRAM_CHAT_ID`.
 
 ## 7. Trello Business Logic
 
@@ -144,17 +150,22 @@ Use server-side Trello filtering where possible, followed by final filtering and
 - If the report exceeds the Telegram message length limit, fail explicitly and notify about the error.
 - Never silently truncate report content.
 
-Telegram report commands are received through Telegram Long Polling:
+The primary interaction is through a Telegram menu and Inline Keyboard calendar.
+The main menu initially contains only “Сформировать отчёт”; do not create
+unrequested menu features. Follow `docs/business-logic.md` for the calendar,
+commands (`/start`, `/menu`, `/report`, `/today`, `/yesterday`, `/cancel`,
+`/help`), and their behavior.
 
-- `/report` requests a report for the current date.
-- `/report YYYY-MM-DD` requests a report for the specified date.
-- Accept commands only from the configured `TELEGRAM_CHAT_ID`.
-- Manual Telegram requests use the same report-generation and delivery logic as scheduled runs. They do not start, stop, or modify the scheduler, and do not bypass application-mode validation or privacy requirements.
+Accept commands and callback queries only from the configured
+`TELEGRAM_CHAT_ID`. Route report requests through the existing report-generation
+and delivery services. Do not duplicate report business logic in bot handlers.
+The auxiliary CLI uses the same report logic and must not start Long Polling.
 
 ## 9. Privacy and Data Handling
 
 - Do not store card names, card descriptions, order numbers, or customer personal data in SQLite, files, or logs.
 - Use card content only temporarily in memory for date selection and extraction of required data.
+- Do not log or persist raw Telegram Updates, callback contents, or report text.
 - Do not include original card data in errors, diagnostic messages, or Telegram messages.
 - Treat both original and inverted order numbers as sensitive data; inversion does not anonymize them.
 - Do not claim exactly-once Telegram delivery. Telegram does not provide an idempotency key for this workflow.
@@ -171,26 +182,32 @@ Use SQLite with better-sqlite3.
 - Store report execution history and statuses.
 - Implement idempotency protection.
 - SQLite may store technical execution metadata and information required for idempotency.
+- Do not use SQLite or other inter-process locking to coordinate Single-flight between the bot and CLI.
 - Never store Trello card names, descriptions, order numbers, or customer personal data.
 - Implement only the minimum idempotency mechanism required by the agreed workflow.
 - Do not introduce additional storage abstractions or infrastructure without a current need.
 
-## 11. Scheduling and Execution
+## 11. Runtime and Execution
 
-- Use node-cron.
-- Use Europe/Kyiv timezone.
-- Support graceful shutdown.
-- Prevent parallel report execution.
+- Keep the Telegram bot process running and receive updates through Long Polling.
+- Generate reports only in response to explicit user requests.
+- Do not add a Scheduler, automatic daily runs, automatic retries, or background
+  report jobs in the current scope.
+- Use `Europe/Kyiv` for calendar dates and report-date interpretation.
+- Support graceful shutdown and enforce Single-flight within the bot process: only
+  one bot report may run at a time.
+- If another bot report request arrives during generation, do not start it in
+  parallel, queue it, or retry it automatically.
 
-The CLI must support manual execution:
+The auxiliary CLI supports manual execution:
 
 npm run report -- --date=YYYY-MM-DD
 
-CLI and scheduled execution must use the same business logic without duplicating it.
-
-Manual CLI execution must not start the scheduler.
-
-Automatic recovery of missed scheduled runs, retry/backoff behavior, and Telegram notifications after a final report failure remain open questions until separately agreed.
+The CLI and Telegram bot must use the same report-generation and delivery logic.
+CLI execution must not start the Telegram bot or any Scheduler. The CLI is a
+separate process and has no Single-flight coordination with the bot; running
+both at the same time is unsupported. Do not add inter-process locks or other
+coordination infrastructure.
 
 ## 12. Logging and Error Handling
 

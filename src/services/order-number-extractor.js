@@ -1,5 +1,5 @@
 const ORDER_NUMBER_PATTERN =
-  /(?<![\p{L}\p{N}_-])(?:ЗП(?:\d{4}| \d{4}|-\d{4})|НФ(?:\d{4}-\d{4}|\d{8}| \d{8}|\d{4} - \d{4}))(?![\p{L}\p{N}_-])/giu;
+  /(?<![\p{L}\p{N}_-])(?:ЗП(?:\d{4}| \d{4}|-\d{4})|НФ(?:\d{4}-\d{4}|\d{8}| \d{8}|\d{4} - \d{4}))(?![\p{N}_-])/giu;
 
 function normalizeOrderNumber(orderNumber) {
   return orderNumber.toUpperCase().replace(/[ -]/g, '');

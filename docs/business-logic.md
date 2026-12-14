@@ -29,15 +29,53 @@ privacy restrictions:
 
 ## Purpose
 
-Each day, prepare a report for open Trello cards that are not marked complete
-and are scheduled for the report date, then deliver the report through
-Telegram. The report date is the current calendar date in `Europe/Kyiv`.
+The primary function of the first version is to let a user request a report
+through the Telegram bot, choose a calendar date, and receive the report for
+that date. Generate reports only in response to an explicit user request.
+Automatic daily report generation is out of scope.
 
-## Schedule
+Interpret calendar dates, including today and yesterday, in `Europe/Kyiv`.
 
-- Run every day at 08:00.
-- Interpret the schedule in the `Europe/Kyiv` time zone.
-- Use the existing `node-cron` scheduler.
+## Telegram interaction
+
+The bot receives Telegram updates through Long Polling. Buttons are the primary
+interaction method; commands are an alternative.
+
+The main menu initially contains one action: **Сформировать отчёт**. Selecting
+it opens an interactive Inline Keyboard calendar. The calendar displays the
+current month in `Europe/Kyiv`, allows navigation to the previous and next month,
+and allows the user to select a day. It also provides quick selection of today and yesterday,
+an option to cancel, and a way to return to the main menu. Telegram does not
+provide a universal built-in message calendar; implement this interaction with
+Inline Keyboard buttons.
+
+Support these commands:
+
+- `/start` starts the bot interaction and displays the main menu.
+- `/menu` returns to the main menu.
+- `/report` starts report-date selection by displaying the calendar.
+- `/today` requests a report for the current `Europe/Kyiv` calendar date.
+- `/yesterday` requests a report for the previous `Europe/Kyiv` calendar date.
+- `/cancel` cancels the current report-request interaction.
+- `/help` displays help for the available menu actions and commands.
+
+After a report is delivered, allow the user to request another report or return
+to the main menu. The existing CLI remains an auxiliary manual way to run a
+report and must use the same report-generation and delivery logic.
+
+Accept commands and callback queries only from the configured
+`TELEGRAM_CHAT_ID`. Generate no report without an explicit user action. Do not
+run a Scheduler, automatic daily reports, or automatic report retries.
+
+Single-flight applies within the Telegram bot process: only one report may be
+generated at a time. If another report request arrives while one is being
+generated, it must not start parallel processing, be queued, or be retried
+automatically.
+
+The CLI runs in a separate process and uses the same business logic and
+services, but Single-flight is not coordinated between the CLI and the bot.
+Running the CLI while the bot is generating a report is unsupported. The CLI
+does not start Telegram Long Polling or a Scheduler.
 
 ## Retrieving cards
 
@@ -90,6 +128,17 @@ first occurrence's original spelling only temporarily in memory for processing.
 Discard it when processing finishes. Never persist the original spelling in
 SQLite, files, logs, or error messages. Its Telegram representation is governed
 by the explicitly selected sending mode below.
+
+Each listed format has its own exact digit grouping. `ЗП` formats contain exactly
+four digits. `НФ0000-4565` and `НФ0000 - 4565` contain four digits on each side
+of their separator; the continuous and space-after-prefix `НФ` formats contain
+exactly eight consecutive digits. Do not apply one format's grouping to another.
+
+Alphabetic text may immediately follow a complete order number and is not part
+of the match, for example `ЗП 2850лариса` or `нф0000-4545лариса`. If any
+additional digit immediately follows the complete numeric part, reject the
+number rather than extracting a prefix: `ЗП 28501` and `НФ0000-45451` are not
+matches. Existing boundaries before a number remain strict.
 
 ## Order number transformation
 
@@ -159,19 +208,6 @@ The Telegram formatter may receive order numbers only in the representation
 permitted by the explicitly selected sending mode. It must not receive card
 names or descriptions. Other formatter inputs must be report metadata explicitly
 approved for external transmission.
-
-## Manual report requests
-
-Support requesting a report through the Telegram bot for a specific date:
-
-- `/report` requests the report for the current calendar date in
-  `Europe/Kyiv`.
-- `/report YYYY-MM-DD` requests the report for the supplied date.
-- When no date is supplied, use the current `Europe/Kyiv` date.
-- Reject invalid dates with a clear error message.
-- Manual requests and scheduled daily runs must use the same report-generation
-  business logic.
-- A manual request must not start or modify the scheduler.
 
 ## Future bot capabilities
 

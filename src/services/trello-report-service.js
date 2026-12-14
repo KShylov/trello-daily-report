@@ -35,6 +35,16 @@ export function createTrelloReportService(dependencies) {
     throw new TypeError('reportPolicy must include a boolean invertOrderNumbers');
   }
 
+  const expectedInversion = {
+    development: true,
+    testing: true,
+    production: false,
+  }[reportPolicy.appEnv];
+
+  if (expectedInversion === undefined || reportPolicy.invertOrderNumbers !== expectedInversion) {
+    throw new TypeError('reportPolicy must use a supported APP_ENV and matching inversion setting');
+  }
+
   return {
     async generateReport(reportDate) {
       if (!isValidReportDate(reportDate)) {

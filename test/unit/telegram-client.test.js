@@ -26,6 +26,43 @@ test('sendMessage sends a message and returns the Telegram result', async () => 
   assert.deepEqual(await client.sendMessage('Hello'), messageResult);
 });
 
+test('sendMessage includes inline reply markup when supplied', async () => {
+  let requestBody;
+  const client = new TelegramClient(config, async (url, options) => {
+    requestBody = JSON.parse(options.body);
+    return createResponse({ body: { ok: true, result: { message_id: 1 } } });
+  });
+  const replyMarkup = {
+    inline_keyboard: [[{ text: 'Сформировать отчёт', callback_data: 'report:start' }]],
+  };
+
+  await client.sendMessage('Choose an action', { replyMarkup });
+
+  assert.deepEqual(requestBody.reply_markup, replyMarkup);
+});
+
+test('editMessageText updates an existing message with inline reply markup', async () => {
+  let request;
+  const client = new TelegramClient(config, async (url, options) => {
+    request = { url: new URL(url), body: JSON.parse(options.body) };
+    return createResponse({ body: { ok: true, result: { message_id: 17 } } });
+  });
+  const replyMarkup = {
+    inline_keyboard: [[{ text: 'Следующий ›', callback_data: 'calendar:month:2027-01' }]],
+  };
+
+  await client.editMessageText(17, 'Декабрь 2026', { replyMarkup });
+
+  assert.equal(request.url.pathname.endsWith('/editMessageText'), true);
+  assert.deepEqual(request.body, {
+    chat_id: 'test-chat-id',
+    message_id: 17,
+    text: 'Декабрь 2026',
+    parse_mode: 'HTML',
+    reply_markup: replyMarkup,
+  });
+});
+
 test('sendMessage reports HTTP errors without exposing the bot token or URL', async () => {
   const client = new TelegramClient(config, async () => createResponse({ ok: false, status: 503 }));
 
@@ -181,4 +218,47 @@ test('sendMessage counts an emoji as two UTF-16 code units for the message limit
 
   await assert.rejects(client.sendMessage(text), /between 1 and 4096 characters/);
   assert.equal(fetchCalled, false);
+});
+
+test('getUpdates sends an offset and timeout using GET and returns updates', async () => {
+  let request;
+  const updates = [{ update_id: 7 }];
+  const client = new TelegramClient(config, async (url, options) => {
+    request = { url: new URL(url), options };
+    return createResponse({ body: { ok: true, result: updates } });
+  });
+  const controller = new AbortController();
+
+  assert.deepEqual(
+    await client.getUpdates({ offset: 8, timeout: 30, signal: controller.signal }),
+    updates,
+  );
+  assert.equal(request.url.pathname.endsWith('/getUpdates'), true);
+  assert.equal(request.url.searchParams.get('offset'), '8');
+  assert.equal(request.url.searchParams.get('timeout'), '30');
+  assert.equal(request.options.method, 'GET');
+  assert.equal(request.options.signal, controller.signal);
+});
+
+test('getUpdates rejects malformed results and invalid polling parameters', async () => {
+  const client = new TelegramClient(config, async () =>
+    createResponse({ body: { ok: true, result: {} } }),
+  );
+
+  await assert.rejects(client.getUpdates(), /invalid updates response/);
+  await assert.rejects(client.getUpdates({ offset: -1 }), /offset must be/);
+  await assert.rejects(client.getUpdates({ timeout: 1.5 }), /timeout must be/);
+});
+
+test('answerCallbackQuery acknowledges a callback without exposing its ID', async () => {
+  let request;
+  const client = new TelegramClient(config, async (url, options) => {
+    request = { url: new URL(url), body: JSON.parse(options.body) };
+    return createResponse({ body: { ok: true, result: true } });
+  });
+
+  await client.answerCallbackQuery('callback-query-id');
+
+  assert.equal(request.url.pathname.endsWith('/answerCallbackQuery'), true);
+  assert.deepEqual(request.body, { callback_query_id: 'callback-query-id' });
 });

@@ -81,17 +81,39 @@ test('globally deduplicates normalized numbers and preserves first appearance or
   });
 });
 
-test('applies the supplied inversion policy', async () => {
-  const cards = [createCard('ЗП4856', 'НФ0000-4565')];
-  const { service } = createService(cards, {
-    appEnv: 'production',
-    invertOrderNumbers: false,
-  });
+test('accepts each consistent application mode and applies its inversion policy', async () => {
+  const cards = [createCard('ЗП4856', '')];
+  const policies = [
+    [{ appEnv: 'development', invertOrderNumbers: true }, 'ЗП6584'],
+    [{ appEnv: 'testing', invertOrderNumbers: true }, 'ЗП6584'],
+    [{ appEnv: 'production', invertOrderNumbers: false }, 'ЗП4856'],
+  ];
 
-  assert.deepEqual((await service.generateReport(reportDate)).orderNumbers, [
-    'ЗП4856',
-    'НФ0000-4565',
-  ]);
+  for (const [reportPolicy, expectedOrderNumber] of policies) {
+    const { service } = createService(cards, reportPolicy);
+
+    assert.deepEqual((await service.generateReport(reportDate)).orderNumbers, [
+      expectedOrderNumber,
+    ]);
+  }
+});
+
+test('rejects inconsistent report policies when creating the service', () => {
+  const validClient = { getListCards: async () => [] };
+  const inconsistentPolicies = [
+    { appEnv: 'production', invertOrderNumbers: true },
+    { appEnv: 'development', invertOrderNumbers: false },
+    { appEnv: 'testing', invertOrderNumbers: false },
+    { appEnv: 'staging', invertOrderNumbers: true },
+    { invertOrderNumbers: true },
+  ];
+
+  for (const reportPolicy of inconsistentPolicies) {
+    assert.throws(
+      () => createTrelloReportService({ trelloClient: validClient, listId, reportPolicy }),
+      /reportPolicy must use a supported APP_ENV and matching inversion setting/,
+    );
+  }
 });
 
 test('marks cards without order numbers without including card data', async () => {

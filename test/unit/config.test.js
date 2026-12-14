@@ -15,8 +15,6 @@ const validEnvironment = {
   TRELLO_LIST_ID: 'test-list-id',
   TELEGRAM_BOT_TOKEN: 'test-telegram-token',
   TELEGRAM_CHAT_ID: 'test-chat-id',
-  REPORT_TIMEZONE: 'Europe/Kyiv',
-  REPORT_CRON: '0 9 * * 1-5',
   DATABASE_PATH: './data/test.sqlite',
 };
 
@@ -37,10 +35,6 @@ test('validateConfig maps required variables into grouped config', () => {
     telegram: {
       botToken: 'test-telegram-token',
       chatId: 'test-chat-id',
-    },
-    scheduler: {
-      timezone: 'Europe/Kyiv',
-      cron: '0 9 * * 1-5',
     },
     database: {
       path: './data/test.sqlite',
@@ -163,22 +157,6 @@ test('validateConfig accepts arbitrary values that resemble a placeholder', () =
   });
 
   assert.equal(config.trello.apiKey, 'replace_with_custom_api_key');
-});
-
-test('validateConfig rejects invalid time zones and cron expressions', () => {
-  assert.throws(
-    () =>
-      validateConfig({
-        ...validEnvironment,
-        REPORT_TIMEZONE: 'Invalid/Timezone',
-        REPORT_CRON: 'not a cron expression',
-      }),
-    (error) => {
-      assert.match(error.message, /REPORT_TIMEZONE must be a valid IANA time zone/);
-      assert.match(error.message, /REPORT_CRON must be a valid cron expression/);
-      return true;
-    },
-  );
 });
 
 test('loadEnvironment allows a missing env file', () => {
