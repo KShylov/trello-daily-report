@@ -1,0 +1,81 @@
+import { extractOrderNumbers } from './order-number-extractor.js';
+import { transformOrderNumber } from './order-number-transformer.js';
+
+function isValidReportDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+
+  const parsedDate = new Date(`${value}T00:00:00.000Z`);
+
+  return !Number.isNaN(parsedDate.getTime()) && parsedDate.toISOString().slice(0, 10) === value;
+}
+
+export function createTrelloReportService(dependencies) {
+  if (dependencies === null || typeof dependencies !== 'object' || Array.isArray(dependencies)) {
+    throw new TypeError('dependencies must be an object');
+  }
+
+  const { trelloClient, listId, reportPolicy } = dependencies;
+
+  if (trelloClient === null || typeof trelloClient?.getListCards !== 'function') {
+    throw new TypeError('trelloClient must provide getListCards');
+  }
+
+  if (typeof listId !== 'string' || listId.trim() === '') {
+    throw new TypeError('listId must be a non-empty string');
+  }
+
+  if (
+    reportPolicy === null ||
+    typeof reportPolicy !== 'object' ||
+    Array.isArray(reportPolicy) ||
+    typeof reportPolicy.invertOrderNumbers !== 'boolean'
+  ) {
+    throw new TypeError('reportPolicy must include a boolean invertOrderNumbers');
+  }
+
+  return {
+    async generateReport(reportDate) {
+      if (!isValidReportDate(reportDate)) {
+        throw new TypeError('reportDate must be a valid date in YYYY-MM-DD format');
+      }
+
+      const cards = await trelloClient.getListCards(listId, {
+        filter: 'open',
+        completion: 'incomplete',
+        dateRange: {
+          from: reportDate,
+          to: reportDate,
+          field: 'effective',
+        },
+      });
+
+      const extractedOrderNumbers = [];
+      let hasCardsWithoutOrderNumbers = false;
+
+      for (const card of cards) {
+        const cardOrderNumbers = [
+          ...extractOrderNumbers(card.name),
+          ...extractOrderNumbers(card.desc),
+        ];
+
+        if (cardOrderNumbers.length === 0) {
+          hasCardsWithoutOrderNumbers = true;
+        }
+
+        extractedOrderNumbers.push(...cardOrderNumbers);
+      }
+
+      const uniqueOrderNumbers = extractOrderNumbers(extractedOrderNumbers.join('\n'));
+
+      return {
+        reportDate,
+        orderNumbers: uniqueOrderNumbers.map((orderNumber) =>
+          transformOrderNumber(orderNumber, reportPolicy),
+        ),
+        hasCardsWithoutOrderNumbers,
+      };
+    },
+  };
+}

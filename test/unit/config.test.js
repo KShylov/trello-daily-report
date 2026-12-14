@@ -7,6 +7,8 @@ import { loadEnvironment } from '../../src/config/env.js';
 import { validateConfig } from '../../src/config/validate.js';
 
 const validEnvironment = {
+  APP_ENV: 'development',
+  REPORT_INVERT_ORDER_NUMBERS: 'true',
   TRELLO_API_KEY: 'test-trello-key',
   TRELLO_API_TOKEN: 'test-trello-token',
   TRELLO_BOARD_ID: 'test-board-id',
@@ -22,6 +24,10 @@ test('validateConfig maps required variables into grouped config', () => {
   const config = validateConfig(validEnvironment);
 
   assert.deepEqual(config, {
+    report: {
+      appEnv: 'development',
+      invertOrderNumbers: true,
+    },
     trello: {
       apiKey: 'test-trello-key',
       apiToken: 'test-trello-token',
@@ -42,17 +48,61 @@ test('validateConfig maps required variables into grouped config', () => {
   });
 });
 
+test('validateConfig requires REPORT_INVERT_ORDER_NUMBERS for every APP_ENV', () => {
+  for (const appEnv of ['development', 'testing', 'production']) {
+    const environment = { ...validEnvironment, APP_ENV: appEnv };
+    delete environment.REPORT_INVERT_ORDER_NUMBERS;
+
+    assert.throws(
+      () => validateConfig(environment),
+      /REPORT_INVERT_ORDER_NUMBERS must be "true" or "false"/,
+    );
+  }
+});
+
 test('validateConfig reports all missing required variables', () => {
   assert.throws(
     () => validateConfig({}),
     (error) => {
       assert.match(error.message, /TRELLO_API_KEY/);
+      assert.match(error.message, /APP_ENV/);
       assert.match(error.message, /TRELLO_LIST_ID/);
       assert.match(error.message, /TELEGRAM_BOT_TOKEN/);
       assert.match(error.message, /DATABASE_PATH/);
       return true;
     },
   );
+});
+
+test('validateConfig rejects each APP_ENV and inversion setting conflict', () => {
+  const conflictingSettings = [
+    { APP_ENV: 'development', REPORT_INVERT_ORDER_NUMBERS: 'false' },
+    { APP_ENV: 'testing', REPORT_INVERT_ORDER_NUMBERS: 'false' },
+    { APP_ENV: 'production', REPORT_INVERT_ORDER_NUMBERS: 'true' },
+  ];
+
+  for (const settings of conflictingSettings) {
+    assert.throws(
+      () => validateConfig({ ...validEnvironment, ...settings }),
+      /APP_ENV and REPORT_INVERT_ORDER_NUMBERS must be consistent/,
+    );
+  }
+});
+
+test('validateConfig rejects unsupported APP_ENV values', () => {
+  assert.throws(
+    () => validateConfig({ ...validEnvironment, APP_ENV: 'staging' }),
+    /APP_ENV must be development, testing, or production/,
+  );
+});
+
+test('validateConfig rejects invalid REPORT_INVERT_ORDER_NUMBERS values', () => {
+  for (const value of ['yes', 'TRUE', ' false ', true, false]) {
+    assert.throws(
+      () => validateConfig({ ...validEnvironment, REPORT_INVERT_ORDER_NUMBERS: value }),
+      /REPORT_INVERT_ORDER_NUMBERS must be "true" or "false"/,
+    );
+  }
 });
 
 test('validateConfig rejects blank required strings without exposing values', () => {
@@ -91,6 +141,19 @@ test('validateConfig rejects each credential placeholder from .env.example', () 
       },
     );
   }
+});
+
+test('validateConfig rejects the TRELLO_LIST_ID placeholder without exposing its value', () => {
+  const placeholder = 'replace_with_trello_list_id';
+
+  assert.throws(
+    () => validateConfig({ ...validEnvironment, TRELLO_LIST_ID: placeholder }),
+    (error) => {
+      assert.match(error.message, /TRELLO_LIST_ID must not use the example placeholder/);
+      assert.ok(!error.message.includes(placeholder));
+      return true;
+    },
+  );
 });
 
 test('validateConfig accepts arbitrary values that resemble a placeholder', () => {

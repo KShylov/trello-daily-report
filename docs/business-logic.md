@@ -102,9 +102,17 @@ Examples:
 - `ЗП4856` becomes `ЗП6584`.
 - `НФ00004566` becomes `НФ66540000`.
 
-The `REPORT_INVERT_ORDER_NUMBERS` environment variable controls digit reversal.
-It is a boolean setting: `true` enables reversal, and `false` disables it. The
-default is `false`.
+`APP_ENV` and `REPORT_INVERT_ORDER_NUMBERS` are required environment settings.
+`APP_ENV` accepts only `development`, `testing`, or `production`.
+`REPORT_INVERT_ORDER_NUMBERS` accepts only the string values `true` and `false`.
+Neither setting has a default. They must be consistent:
+
+- `development` requires `REPORT_INVERT_ORDER_NUMBERS=true`.
+- `testing` requires `REPORT_INVERT_ORDER_NUMBERS=true`.
+- `production` requires `REPORT_INVERT_ORDER_NUMBERS=false`.
+
+If either setting is absent, has an invalid value, or conflicts with the other,
+the configuration is invalid and application startup must be refused.
 
 ## Sending mode
 
