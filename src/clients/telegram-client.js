@@ -32,6 +32,42 @@ function getParsedMessageLength(text) {
   return parsedHtml.replace(HTML_ENTITY, decodeHtmlEntity).length;
 }
 
+function createMessagePayload(text, options) {
+  if (typeof text !== 'string') {
+    throw new TypeError('Telegram message text must be a string');
+  }
+
+  if (options === null || typeof options !== 'object' || Array.isArray(options)) {
+    throw new TypeError('Telegram message options must be an object');
+  }
+
+  const { replyMarkup } = options;
+
+  if (
+    replyMarkup !== undefined &&
+    (replyMarkup === null || typeof replyMarkup !== 'object' || Array.isArray(replyMarkup))
+  ) {
+    throw new TypeError('Telegram reply markup must be an object');
+  }
+
+  const parsedLength = getParsedMessageLength(text);
+
+  if (parsedLength < 1 || parsedLength > MAX_MESSAGE_LENGTH) {
+    throw new Error(`Telegram message must contain between 1 and ${MAX_MESSAGE_LENGTH} characters`);
+  }
+
+  const payload = {
+    text,
+    parse_mode: 'HTML',
+  };
+
+  if (replyMarkup !== undefined) {
+    payload.reply_markup = replyMarkup;
+  }
+
+  return payload;
+}
+
 export class TelegramClient {
   #botToken;
   #chatId;
@@ -60,35 +96,39 @@ export class TelegramClient {
     this.#fetch = fetchImplementation;
   }
 
-  async sendMessage(text) {
-    if (typeof text !== 'string') {
-      throw new TypeError('Telegram message text must be a string');
+  async #request(methodName, { httpMethod = 'POST', body, query, signal } = {}) {
+    const url = new URL(`https://api.telegram.org/bot${this.#botToken}/${methodName}`);
+
+    if (query) {
+      for (const [name, value] of Object.entries(query)) {
+        if (value !== undefined) {
+          url.searchParams.set(name, String(value));
+        }
+      }
     }
 
-    const parsedLength = getParsedMessageLength(text);
+    const options = { method: httpMethod };
 
-    if (parsedLength < 1 || parsedLength > MAX_MESSAGE_LENGTH) {
-      throw new Error(
-        `Telegram message must contain between 1 and ${MAX_MESSAGE_LENGTH} characters`,
-      );
+    if (httpMethod === 'POST') {
+      options.headers = { 'content-type': 'application/json' };
+      options.body = JSON.stringify(body);
     }
 
-    const url = `https://api.telegram.org/bot${this.#botToken}/sendMessage`;
+    if (signal) {
+      options.signal = signal;
+    }
+
     let response;
 
     try {
-      response = await this.#fetch(url, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({
-          chat_id: this.#chatId,
-          text,
-          parse_mode: 'HTML',
-        }),
-      });
+      response = await this.#fetch(url.toString(), options);
     } catch {
+      if (signal?.aborted) {
+        const error = new Error('Telegram request was aborted');
+        error.name = 'AbortError';
+        throw error;
+      }
+
       throw new Error('Telegram request failed due to a network error');
     }
 
@@ -111,10 +151,76 @@ export class TelegramClient {
       throw new Error(`Telegram API rejected the request${errorCode}`);
     }
 
-    if (!result.result || typeof result.result !== 'object') {
+    return result.result;
+  }
+
+  async sendMessage(text, options = {}) {
+    const body = {
+      chat_id: this.#chatId,
+      ...createMessagePayload(text, options),
+    };
+
+    const result = await this.#request('sendMessage', { body });
+
+    if (!result || typeof result !== 'object' || Array.isArray(result)) {
       throw new Error('Telegram returned an invalid success response');
     }
 
-    return result.result;
+    return result;
+  }
+
+  async editMessageText(messageId, text, options = {}) {
+    if (!Number.isSafeInteger(messageId) || messageId < 1) {
+      throw new TypeError('Telegram message ID must be a positive safe integer');
+    }
+
+    const body = {
+      chat_id: this.#chatId,
+      message_id: messageId,
+      ...createMessagePayload(text, options),
+    };
+    const result = await this.#request('editMessageText', { body });
+
+    if (result !== true && (!result || typeof result !== 'object' || Array.isArray(result))) {
+      throw new Error('Telegram returned an invalid success response');
+    }
+
+    return result;
+  }
+
+  async getUpdates({ offset, timeout = 30, signal } = {}) {
+    if (offset !== undefined && (!Number.isSafeInteger(offset) || offset < 0)) {
+      throw new TypeError('Telegram update offset must be a non-negative safe integer');
+    }
+
+    if (!Number.isInteger(timeout) || timeout < 0) {
+      throw new TypeError('Telegram polling timeout must be a non-negative integer');
+    }
+
+    const updates = await this.#request('getUpdates', {
+      httpMethod: 'GET',
+      query: { offset, timeout },
+      signal,
+    });
+
+    if (!Array.isArray(updates)) {
+      throw new Error('Telegram returned an invalid updates response');
+    }
+
+    return updates;
+  }
+
+  async answerCallbackQuery(callbackQueryId) {
+    if (typeof callbackQueryId !== 'string' || callbackQueryId.trim() === '') {
+      throw new TypeError('Telegram callback query ID must be a non-empty string');
+    }
+
+    const result = await this.#request('answerCallbackQuery', {
+      body: { callback_query_id: callbackQueryId },
+    });
+
+    if (result !== true) {
+      throw new Error('Telegram returned an invalid callback response');
+    }
   }
 }
