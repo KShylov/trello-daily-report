@@ -43,7 +43,7 @@ jobs:
           tags: tag:ci
 
       - name: Check server connectivity
-        run: tailscale ping --timeout=10s 100.75.143.105
+        run: tailscale ping --until-direct=false --c 1 --timeout=10s 100.75.143.105
 
       - name: Configure SSH agent
         uses: webfactory/ssh-agent@v0.9.0
