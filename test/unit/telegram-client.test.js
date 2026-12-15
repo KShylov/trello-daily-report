@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { TelegramClient } from '../../src/clients/telegram-client.js';
+import { formatTelegramReport } from '../../src/services/telegram-report-formatter.js';
 
 const config = {
   telegram: {
@@ -24,6 +25,26 @@ test('sendMessage sends a message and returns the Telegram result', async () => 
   );
 
   assert.deepEqual(await client.sendMessage('Hello'), messageResult);
+});
+
+test('sendMessage sends short-order warning markup as Telegram HTML', async () => {
+  let requestBody;
+  const client = new TelegramClient(config, async (url, options) => {
+    requestBody = JSON.parse(options.body);
+    return createResponse({ body: { ok: true, result: { message_id: 1 } } });
+  });
+  const message = formatTelegramReport({
+    reportDate: '2026-12-10',
+    orderNumbers: ['ЗП-0123', 'ЗП-4856'],
+    shortOrderNumberIndexes: [0],
+    hasCardsWithoutOrderNumbers: false,
+  });
+
+  await client.sendMessage(message);
+
+  assert.equal(requestBody.parse_mode, 'HTML');
+  assert.match(requestBody.text, /⚠️ <b>ЗП-0123<\/b>/);
+  assert.match(requestBody.text, /• Заказ № ЗП-4856/);
 });
 
 test('sendMessage includes inline reply markup when supplied', async () => {

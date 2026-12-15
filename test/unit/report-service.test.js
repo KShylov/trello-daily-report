@@ -5,12 +5,13 @@ import { createReportService } from '../../src/services/report-service.js';
 const reportDate = '2026-12-10';
 const report = {
   reportDate,
-  orderNumbers: ['ЗП6584', 'НФ66540000'],
+  orderNumbers: ['ЗП-6584', 'ЗП-4000'],
+  shortOrderNumberIndexes: [],
   hasCardsWithoutOrderNumbers: true,
 };
 const formattedMessage = [
   '<b>Ежедневный отчёт за 2026-12-10</b>',
-  '<b>Номера заказов</b>\n• Заказ № ЗП6584\n• Заказ № НФ66540000',
+  '<b>Номера заказов</b>\n• Заказ № ЗП-6584\n• Заказ № ЗП-4000',
   '<b>Предупреждения</b>\nЕсть карточки без найденных номеров заказов.',
 ].join('\n\n');
 

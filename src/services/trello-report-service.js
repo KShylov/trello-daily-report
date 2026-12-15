@@ -1,4 +1,4 @@
-import { extractOrderNumbers } from './order-number-extractor.js';
+import { extractOrderNumberDetails } from './order-number-extractor.js';
 import { transformOrderNumber } from './order-number-transformer.js';
 
 function isValidReportDate(value) {
@@ -61,29 +61,54 @@ export function createTrelloReportService(dependencies) {
         },
       });
 
-      const extractedOrderNumbers = [];
+      const extractedOrderNumberDetails = [];
       let hasCardsWithoutOrderNumbers = false;
 
       for (const card of cards) {
         const cardOrderNumbers = [
-          ...extractOrderNumbers(card.name),
-          ...extractOrderNumbers(card.desc),
+          ...extractOrderNumberDetails(card.name),
+          ...extractOrderNumberDetails(card.desc),
         ];
 
         if (cardOrderNumbers.length === 0) {
           hasCardsWithoutOrderNumbers = true;
         }
 
-        extractedOrderNumbers.push(...cardOrderNumbers);
+        extractedOrderNumberDetails.push(...cardOrderNumbers);
       }
 
-      const uniqueOrderNumbers = extractOrderNumbers(extractedOrderNumbers.join('\n'));
+      const uniqueOrderNumbers = [];
+      const normalizedOrderNumbers = new Map();
+
+      for (const orderNumberDetails of extractedOrderNumberDetails) {
+        const existingOrderNumberDetails = normalizedOrderNumbers.get(
+          orderNumberDetails.orderNumber,
+        );
+
+        if (existingOrderNumberDetails) {
+          existingOrderNumberDetails.isShort ||= orderNumberDetails.isShort;
+          continue;
+        }
+
+        normalizedOrderNumbers.set(orderNumberDetails.orderNumber, orderNumberDetails);
+        uniqueOrderNumbers.push(orderNumberDetails);
+      }
+
+      const orderNumbers = [];
+      const shortOrderNumberIndexes = [];
+
+      for (const orderNumberDetails of uniqueOrderNumbers) {
+        if (orderNumberDetails.isShort) {
+          shortOrderNumberIndexes.push(orderNumbers.length);
+        }
+
+        orderNumbers.push(transformOrderNumber(orderNumberDetails.orderNumber, reportPolicy));
+      }
 
       return {
         reportDate,
-        orderNumbers: uniqueOrderNumbers.map((orderNumber) =>
-          transformOrderNumber(orderNumber, reportPolicy),
-        ),
+        orderNumbers,
+        shortOrderNumberIndexes,
         hasCardsWithoutOrderNumbers,
       };
     },

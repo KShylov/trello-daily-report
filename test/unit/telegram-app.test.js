@@ -108,7 +108,7 @@ test('wires Telegram date selection through the existing report services', async
   assert.deepEqual(warnings, []);
   assert.equal(sentMessage.chat_id, chatId);
   assert.match(sentMessage.text, /2026-12-14/);
-  assert.match(sentMessage.text, /ЗП6584/);
+  assert.match(sentMessage.text, /ЗП-6584/);
   assert.equal(
     requests.some((request) => request.url.pathname === '/1/lists/synthetic-list-id/cards'),
     true,

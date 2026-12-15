@@ -1,27 +1,39 @@
 const ORDER_NUMBER_PATTERN =
-  /(?<![\p{L}\p{N}_-])(?:ЗП(?:\d{4}| \d{4}|-\d{4})|НФ(?:\d{4}-\d{4}|\d{8}| \d{8}|\d{4} - \d{4}))(?![\p{N}_-])/giu;
+  /(?<![\p{L}\p{N}_-])(?:НФНФ|ЗП|НФ)[ -]?\d+(?:[ -]*\d+)*(?![\p{N}_-])/giu;
 
 function normalizeOrderNumber(orderNumber) {
-  return orderNumber.toUpperCase().replace(/[ -]/g, '');
+  const digits = orderNumber.match(/\d/g).join('');
+
+  return {
+    orderNumber: `ЗП-${digits.slice(-4).padStart(4, '0')}`,
+    isShort: digits.length < 4,
+  };
 }
 
-export function extractOrderNumbers(text) {
+export function extractOrderNumberDetails(text) {
   if (typeof text !== 'string') {
     throw new TypeError('text must be a string');
   }
 
-  const foundOrderNumbers = [];
-  const normalizedOrderNumbers = new Set();
+  const foundOrderNumberDetails = [];
+  const normalizedOrderNumbers = new Map();
 
   for (const match of text.matchAll(ORDER_NUMBER_PATTERN)) {
-    const orderNumber = match[0];
-    const normalizedOrderNumber = normalizeOrderNumber(orderNumber);
+    const orderNumberDetails = normalizeOrderNumber(match[0]);
+    const existingOrderNumberDetails = normalizedOrderNumbers.get(orderNumberDetails.orderNumber);
 
-    if (!normalizedOrderNumbers.has(normalizedOrderNumber)) {
-      normalizedOrderNumbers.add(normalizedOrderNumber);
-      foundOrderNumbers.push(orderNumber);
+    if (existingOrderNumberDetails) {
+      existingOrderNumberDetails.isShort ||= orderNumberDetails.isShort;
+      continue;
     }
+
+    normalizedOrderNumbers.set(orderNumberDetails.orderNumber, orderNumberDetails);
+    foundOrderNumberDetails.push(orderNumberDetails);
   }
 
-  return foundOrderNumbers;
+  return foundOrderNumberDetails;
+}
+
+export function extractOrderNumbers(text) {
+  return extractOrderNumberDetails(text).map(({ orderNumber }) => orderNumber);
 }

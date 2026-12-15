@@ -7,15 +7,10 @@ const developmentPolicy = {
   invertOrderNumbers: true,
 };
 
-test('transforms all seven normative order number formats', () => {
+test('inverts only the digits of normalized order numbers', () => {
   const examples = [
-    ['ЗП4856', 'ЗП6584'],
-    ['ЗП 4568', 'ЗП 8654'],
-    ['ЗП-4566', 'ЗП-6654'],
-    ['НФ0000-4565', 'НФ5654-0000'],
-    ['НФ00004566', 'НФ66540000'],
-    ['НФ 00004566', 'НФ 66540000'],
-    ['НФ0000 - 4565', 'НФ5654 - 0000'],
+    ['ЗП-4856', 'ЗП-6584'],
+    ['ЗП-0123', 'ЗП-3210'],
   ];
 
   for (const [orderNumber, expected] of examples) {

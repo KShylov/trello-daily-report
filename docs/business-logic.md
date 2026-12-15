@@ -112,7 +112,7 @@ For each retrieved card:
 ## Extracting order numbers
 
 Search both the card's `name` and `desc` in memory. Accept only the agreed
-Cyrillic-prefix formats, without case sensitivity:
+Cyrillic prefixes without case sensitivity:
 
 - `ЗП4856`
 - `ЗП 4568`
@@ -121,35 +121,37 @@ Cyrillic-prefix formats, without case sensitivity:
 - `НФ00004566`
 - `НФ 00004566`
 - `НФ0000 - 4565`
+- `НФНФ-002967`
+- `НФНФ 3008`
 
-Matching must be strict: do not accept partial matches embedded in longer
-identifiers. Deduplicate matches by their normalized value while retaining the
-first occurrence's original spelling only temporarily in memory for processing.
-Discard it when processing finishes. Never persist the original spelling in
-SQLite, files, logs, or error messages. Its Telegram representation is governed
-by the explicitly selected sending mode below.
+The prefixes `ЗП`, `НФ`, and `НФНФ` are case-insensitive. After a prefix, accept
+one or more digits; spaces or hyphens may separate digits. Match the complete
+digit sequence rather than a four-digit prefix, and do not accept matches
+embedded in longer identifiers. Alphabetic text may immediately follow the
+complete number and is not part of the match. The character before the prefix
+must not be a letter, digit, underscore, or hyphen.
 
-Each listed format has its own exact digit grouping. `ЗП` formats contain exactly
-four digits. `НФ0000-4565` and `НФ0000 - 4565` contain four digits on each side
-of their separator; the continuous and space-after-prefix `НФ` formats contain
-exactly eight consecutive digits. Do not apply one format's grouping to another.
+Normalize every match to `ЗП-dddd`: remove spaces and hyphens from its numeric
+part, retain the last four digits when there are more than four, and left-pad
+with zeroes when there are fewer than four. Preserve existing leading zeroes.
+Deduplicate by this normalized value, retaining the first occurrence and its
+original digit count only temporarily in memory. Discard source text after
+processing; never persist it in SQLite, files, logs, or error messages.
 
-Alphabetic text may immediately follow a complete order number and is not part
-of the match, for example `ЗП 2850лариса` or `нф0000-4545лариса`. If any
-additional digit immediately follows the complete numeric part, reject the
-number rather than extracting a prefix: `ЗП 28501` and `НФ0000-45451` are not
-matches. Existing boundaries before a number remain strict.
+If the original numeric part contained fewer than four digits, remember that
+fact in non-sensitive report metadata so the Telegram formatter can highlight
+the normalized value. Do not infer this from the padded value.
 
 ## Order number transformation
 
-Keep the transformation in a separate `OrderNumberTransformer` module. When
-enabled, it reverses only the digits of an order number; it leaves the Cyrillic
-prefix unchanged and preserves leading zeroes.
+Keep the transformation in a separate `OrderNumberTransformer` module. Apply it
+to the normalized number. When enabled, it reverses only its digits, leaves the
+`ЗП-` prefix unchanged, and preserves leading zeroes.
 
 Examples:
 
-- `ЗП4856` becomes `ЗП6584`.
-- `НФ00004566` becomes `НФ66540000`.
+- `ЗП-4856` becomes `ЗП-6584`.
+- `ЗП-0123` becomes `ЗП-3210`.
 
 `APP_ENV` and `REPORT_INVERT_ORDER_NUMBERS` are required environment settings.
 `APP_ENV` accepts only `development`, `testing`, or `production`.
@@ -199,6 +201,10 @@ The report is logically divided into two sections:
 
 - Extracted order numbers.
 - Warnings for cards where no order number was found.
+
+Numbers whose original numeric part contained fewer than four digits are
+formatted as `⚠️ <b>ЗП-dddd</b>`. Other numbers retain the regular order-number
+format. Use Telegram-supported HTML only; do not attempt to set a text color.
 
 Warnings must not include card names or descriptions. Until a safe
 anonymization method is agreed, they must contain only generic text with no

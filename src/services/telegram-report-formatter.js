@@ -25,7 +25,12 @@ function validateReport(report) {
     throw new TypeError('Report must be an object');
   }
 
-  const allowedFields = new Set(['reportDate', 'orderNumbers', 'hasCardsWithoutOrderNumbers']);
+  const allowedFields = new Set([
+    'reportDate',
+    'orderNumbers',
+    'shortOrderNumberIndexes',
+    'hasCardsWithoutOrderNumbers',
+  ]);
   const fields = Object.keys(report);
 
   if (fields.some((field) => !allowedFields.has(field)) || fields.length !== allowedFields.size) {
@@ -46,17 +51,44 @@ function validateReport(report) {
     }
   }
 
+  if (!Array.isArray(report.shortOrderNumberIndexes)) {
+    throw new TypeError('shortOrderNumberIndexes must be an array');
+  }
+
+  const shortOrderNumberIndexes = new Set();
+
+  for (const index of report.shortOrderNumberIndexes) {
+    if (
+      !Number.isInteger(index) ||
+      index < 0 ||
+      index >= report.orderNumbers.length ||
+      shortOrderNumberIndexes.has(index)
+    ) {
+      throw new TypeError('shortOrderNumberIndexes must contain unique valid order number indexes');
+    }
+
+    shortOrderNumberIndexes.add(index);
+  }
+
   if (typeof report.hasCardsWithoutOrderNumbers !== 'boolean') {
     throw new TypeError('hasCardsWithoutOrderNumbers must be a boolean');
   }
+
+  return shortOrderNumberIndexes;
 }
 
 export function formatTelegramReport(report) {
-  validateReport(report);
+  const shortOrderNumberIndexes = validateReport(report);
 
   const orders =
     report.orderNumbers.length > 0
-      ? report.orderNumbers.map((orderNumber) => `• Заказ № ${escapeHtml(orderNumber)}`).join('\n')
+      ? report.orderNumbers
+          .map((orderNumber, index) =>
+            shortOrderNumberIndexes.has(index)
+              ? `⚠️ <b>${escapeHtml(orderNumber)}</b>`
+              : `• Заказ № ${escapeHtml(orderNumber)}`,
+          )
+          .join('\n')
       : 'Нет номеров заказов.';
   const warnings = report.hasCardsWithoutOrderNumbers
     ? 'Есть карточки без найденных номеров заказов.'

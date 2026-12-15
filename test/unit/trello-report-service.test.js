@@ -66,6 +66,7 @@ test('extracts numbers from name and description without matching across their b
   assert.deepEqual(await service.generateReport(reportDate), {
     reportDate,
     orderNumbers: [],
+    shortOrderNumberIndexes: [],
     hasCardsWithoutOrderNumbers: true,
   });
 });
@@ -76,17 +77,33 @@ test('globally deduplicates normalized numbers and preserves first appearance or
 
   assert.deepEqual(await service.generateReport(reportDate), {
     reportDate,
-    orderNumbers: ['зп6584', 'НФ66540000', 'ЗП 8654'],
+    orderNumbers: ['ЗП-6584', 'ЗП-6654', 'ЗП-8654'],
+    shortOrderNumberIndexes: [],
     hasCardsWithoutOrderNumbers: false,
   });
+});
+
+test('highlights a duplicate number when any source form has fewer than four digits', async () => {
+  const cards = [createCard('ЗП-0123', ''), createCard('ЗП-0123 НФ 123', '')];
+  const productionPolicy = { appEnv: 'production', invertOrderNumbers: false };
+  const { service } = createService(cards, productionPolicy);
+  const report = await service.generateReport(reportDate);
+
+  assert.deepEqual(report, {
+    reportDate,
+    orderNumbers: ['ЗП-0123'],
+    shortOrderNumberIndexes: [0],
+    hasCardsWithoutOrderNumbers: false,
+  });
+  assert.match(formatTelegramReport(report), /⚠️ <b>ЗП-0123<\/b>/);
 });
 
 test('accepts each consistent application mode and applies its inversion policy', async () => {
   const cards = [createCard('ЗП4856', '')];
   const policies = [
-    [{ appEnv: 'development', invertOrderNumbers: true }, 'ЗП6584'],
-    [{ appEnv: 'testing', invertOrderNumbers: true }, 'ЗП6584'],
-    [{ appEnv: 'production', invertOrderNumbers: false }, 'ЗП4856'],
+    [{ appEnv: 'development', invertOrderNumbers: true }, 'ЗП-6584'],
+    [{ appEnv: 'testing', invertOrderNumbers: true }, 'ЗП-6584'],
+    [{ appEnv: 'production', invertOrderNumbers: false }, 'ЗП-4856'],
   ];
 
   for (const [reportPolicy, expectedOrderNumber] of policies) {
@@ -96,6 +113,26 @@ test('accepts each consistent application mode and applies its inversion policy'
       expectedOrderNumber,
     ]);
   }
+});
+
+test('normalizes numbers in production and records only short-number indexes', async () => {
+  const cards = [createCard('НФ 123', 'ЗП-1234'), createCard('НФНФ 8', 'ЗП123456')];
+  const productionPolicy = { appEnv: 'production', invertOrderNumbers: false };
+  const { service } = createService(cards, productionPolicy);
+  const report = await service.generateReport(reportDate);
+
+  assert.deepEqual(report, {
+    reportDate,
+    orderNumbers: ['ЗП-0123', 'ЗП-1234', 'ЗП-0008', 'ЗП-3456'],
+    shortOrderNumberIndexes: [0, 2],
+    hasCardsWithoutOrderNumbers: false,
+  });
+  const formattedReport = formatTelegramReport(report);
+
+  assert.match(formattedReport, /⚠️ <b>ЗП-0123<\/b>/);
+  assert.match(formattedReport, /⚠️ <b>ЗП-0008<\/b>/);
+  assert.match(formattedReport, /• Заказ № ЗП-1234/);
+  assert.match(formattedReport, /• Заказ № ЗП-3456/);
 });
 
 test('rejects inconsistent report policies when creating the service', () => {
@@ -126,7 +163,8 @@ test('marks cards without order numbers without including card data', async () =
 
   assert.deepEqual(report, {
     reportDate,
-    orderNumbers: ['ЗП6584'],
+    orderNumbers: ['ЗП-6584'],
+    shortOrderNumberIndexes: [],
     hasCardsWithoutOrderNumbers: true,
   });
   assert.doesNotMatch(
@@ -141,6 +179,7 @@ test('returns an empty report for an empty card list', async () => {
   assert.deepEqual(await service.generateReport(reportDate), {
     reportDate,
     orderNumbers: [],
+    shortOrderNumberIndexes: [],
     hasCardsWithoutOrderNumbers: false,
   });
 });
@@ -183,6 +222,7 @@ test('returns only the formatter-compatible DTO fields', async () => {
   assert.deepEqual(Object.keys(report), [
     'reportDate',
     'orderNumbers',
+    'shortOrderNumberIndexes',
     'hasCardsWithoutOrderNumbers',
   ]);
   assert.doesNotThrow(() => formatTelegramReport(report));

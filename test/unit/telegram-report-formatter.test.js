@@ -7,7 +7,8 @@ const reportDate = '2026-12-10';
 function createReport(overrides = {}) {
   return {
     reportDate,
-    orderNumbers: ['ЗП6584', 'НФ66540000'],
+    orderNumbers: ['ЗП-6584', 'ЗП-4000'],
+    shortOrderNumberIndexes: [],
     hasCardsWithoutOrderNumbers: true,
     ...overrides,
   };
@@ -20,10 +21,25 @@ test('formats report date and multiple permitted order numbers', () => {
     formattedReport,
     [
       '<b>Ежедневный отчёт за 2026-12-10</b>',
-      '<b>Номера заказов</b>\n• Заказ № ЗП6584\n• Заказ № НФ66540000',
+      '<b>Номера заказов</b>\n• Заказ № ЗП-6584\n• Заказ № ЗП-4000',
       '<b>Предупреждения</b>\nЕсть карточки без найденных номеров заказов.',
     ].join('\n\n'),
   );
+});
+
+test('highlights only short original numbers with Telegram-supported HTML', () => {
+  const formattedReport = formatTelegramReport(
+    createReport({
+      orderNumbers: ['ЗП-0123', 'ЗП-4856', 'ЗП-3456'],
+      shortOrderNumberIndexes: [0],
+      hasCardsWithoutOrderNumbers: false,
+    }),
+  );
+
+  assert.match(formattedReport, /⚠️ <b>ЗП-0123<\/b>/);
+  assert.match(formattedReport, /• Заказ № ЗП-4856/);
+  assert.match(formattedReport, /• Заказ № ЗП-3456/);
+  assert.equal((formattedReport.match(/⚠️/g) ?? []).length, 1);
 });
 
 test('formats a report with no order numbers', () => {
@@ -90,8 +106,8 @@ test('rejects null, arrays, and objects with an invalid structure', () => {
     null,
     [],
     {},
-    { reportDate, orderNumbers: [] },
-    { reportDate, hasCardsWithoutOrderNumbers: false },
+    { reportDate, orderNumbers: [], shortOrderNumberIndexes: [] },
+    { reportDate, shortOrderNumberIndexes: [], hasCardsWithoutOrderNumbers: false },
   ]) {
     assert.throws(() => formatTelegramReport(invalidReport));
   }
@@ -101,12 +117,22 @@ test('rejects missing and incorrectly typed report fields', () => {
   const invalidReports = [
     createReport({ reportDate: 20261210 }),
     createReport({ orderNumbers: 'ЗП6584' }),
+    createReport({ shortOrderNumberIndexes: '0' }),
     createReport({ hasCardsWithoutOrderNumbers: 'true' }),
     createReport({ hasCardsWithoutOrderNumbers: null }),
   ];
 
   for (const report of invalidReports) {
     assert.throws(() => formatTelegramReport(report));
+  }
+});
+
+test('rejects invalid short-number indexes', () => {
+  for (const shortOrderNumberIndexes of [[-1], [2], [0, 0], [0.5], ['0']]) {
+    assert.throws(
+      () => formatTelegramReport(createReport({ shortOrderNumberIndexes })),
+      /shortOrderNumberIndexes must contain unique valid order number indexes/,
+    );
   }
 });
 
